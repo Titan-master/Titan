@@ -1163,7 +1163,7 @@ function cloudUI(){
   const cs=document.getElementById('cs');
   if(cs)cs.innerHTML=cl.sess?`<span style="color:${M[1]}">●</span> <span>${M[2]}</span>${nw}<button class="b s" onclick="cloudLogout()">Keluar</button>`:'';
   const el=document.getElementById('bkst');
-  if(el)el.innerHTML=`<span class="${M[0]}">● ${M[2]}</span> · Akun: <b>${em}</b> ${nw} <button class="b s" onclick="cloudFlush()">Simpan sekarang</button> <button class="b s" onclick="cloudLogout()">Keluar</button>`;
+  if(el)el.innerHTML=`<span class="${M[0]}">● ${M[2]}</span>  ${nw} <button class="b s" onclick="cloudFlush()">Simpan sekarang</button> <button class="b s" onclick="cloudLogout()">Keluar</button>`;
   const bn=document.getElementById('bknote');
   if(bn)bn.textContent='Data tersimpan otomatis di database online (aman, hanya bisa dibuka dengan login) dan sama di semua perangkat. Backup JSON tetap disarankan sebagai cadangan tambahan.'}
 function cloudOverlay(h){let o=document.getElementById('lg');if(!o){o=document.createElement('div');o.id='lg';document.body.appendChild(o)}o.innerHTML=h}
