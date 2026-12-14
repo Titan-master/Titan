@@ -204,11 +204,14 @@ form.akf{display:block}
 <div id="bkst" style="margin:8px 0"></div><div class="row" style="margin:8px 0 0"><button class="b s" id="bk">Backup (JSON)</button><label style="flex-direction:row;align-items:center;gap:6px;color:var(--ac);cursor:pointer">Pulihkan<input type="file" id="rs" accept=".json" style="display:none"></label><button class="b s" id="csv">Ekspor CSV</button></div></div>
 </main>
 </div>
+<script src="config.js"></script>
 <script>
 // ===== DATABASE ONLINE (Supabase) - isi 2 baris ini setelah membuat project Supabase =====
 // Kosongkan keduanya = aplikasi tetap berjalan seperti dulu (data hanya di browser ini, tanpa login).
-const SB_URL='https://gkgtwqyilijrtnsocxjs.supabase.co';   // contoh: https://abcdefgh.supabase.co
-const SB_KEY='sb_publishable_Tf_jvkqusR9UVGwoee-d9w_62WDSwnV';   // Project Settings > API > "anon public" key (aman ditaruh di sini; data dijaga login + RLS)
+const _CFG=window.TITAN_CFG||{}; // diisi dari file config.js (tidak berubah saat index.html diperbarui)
+const SB_URL=_CFG.url||'';
+const SB_KEY=_CFG.key||'';
+const USER_DOMAIN=_CFG.domain||'titan.example.com';
 const CLOUD=!!(SB_URL&&SB_KEY);
 const KEY='tagihan-downline-v1';
 let S={downlines:[],bills:[],payments:[]};
@@ -288,10 +291,11 @@ function vDownline(){
   <label>Nama<input name="nama" required value="${esc(e.nama)}"></label>
   <label>Kontak (opsional)<input name="kontak" value="${esc(e.kontak)}"></label>
   <label>Tagihan bulanan default (Rp)<input class="rp" inputmode="numeric" autocomplete="off" name="tagihan" required value="${e.tagihan!=null?fmt(e.tagihan):''}"></label>
-  <label>Persentase bagi hasil (%)<input name="persen" inputmode="decimal" autocomplete="off" required placeholder="mis. 30" value="${e.persen!=null?String(e.persen).replace('.',','):''}"></label>
+  <label>Bagi hasil Non Lottery (%)<input name="persen" inputmode="decimal" autocomplete="off" required placeholder="mis. 20" value="${e.persen!=null?String(e.persen).replace('.',','):''}"></label>
+  <label>Bagi hasil Lottery (%)<input name="persenLot" inputmode="decimal" autocomplete="off" required placeholder="mis. 10" value="${pf(e.persenLot!=null?e.persenLot:(e.id?LOT:''))}"></label>
   <div class="row"><button class="b">Simpan</button>${editId?'<button type="button" class="b s" onclick="editId=null;render()">Batal</button>':''}</div></form></div>
-  <div class="card"><h2>Daftar downline</h2><div class="sc"><table><tr><th>Nama</th><th>Kontak</th><th class="r">Tagihan/bulan</th><th class="r">Bagi hasil</th><th></th></tr>`;
-  h+=S.downlines.map(d=>`<tr><td>${esc(d.nama)}</td><td>${esc(d.kontak)}</td><td class="r">${rp(d.tagihan)}</td><td class="r">${d.persen!=null?String(d.persen).replace('.',',')+' %':'<span class="sisa">belum diisi</span>'}</td><td class="r"><button class="d" style="color:var(--ac)" onclick="editId='${d.id}';render()">Ubah</button> ${delBtn('d',d.id)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Belum ada data.</td></tr>';
+  <div class="card"><h2>Daftar downline</h2><div class="sc"><table><tr><th>Nama</th><th>Kontak</th><th class="r">Tagihan/bulan</th><th class="r">Non Lottery</th><th class="r">Lottery</th><th></th></tr>`;
+  h+=S.downlines.map(d=>`<tr><td>${esc(d.nama)}</td><td>${esc(d.kontak)}</td><td class="r">${rp(d.tagihan)}</td><td class="r">${d.persen!=null?String(d.persen).replace('.',',')+' %':'<span class="sisa">belum diisi</span>'}</td><td class="r">${pf(d.persenLot!=null?d.persenLot:LOT)} %${d.persenLot==null?' <span class="mu" style="font-size:11px">(bawaan)</span>':''}</td><td class="r"><button class="d" style="color:var(--ac)" onclick="editId='${d.id}';render()">Ubah</button> ${delBtn('d',d.id)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Belum ada data.</td></tr>';
   return h+'</table></div></div>';
 }
 function vTagihan(){
@@ -343,7 +347,7 @@ function vBayar(){
   <div id="buku">${bukuHtml()}</div>`;
 }
 const fd=e=>{e.preventDefault();const o=Object.fromEntries(new FormData(e.target));[...e.target.elements].forEach(el=>{if(el._dt&&el.name)o[el.name]=el.value});return o};
-function saveDl(e){const f=fd(e),o={nama:f.nama.trim(),kontak:f.kontak.trim(),tagihan:num(f.tagihan),persen:pct(f.persen)};
+function saveDl(e){const f=fd(e),o={nama:f.nama.trim(),kontak:f.kontak.trim(),tagihan:num(f.tagihan),persen:pct(f.persen),persenLot:pct(f.persenLot)};
   if(editId)Object.assign(S.downlines.find(x=>x.id===editId),o);else S.downlines.push({id:uid(),...o});
   editId=null;save();render();return false}
 function genAll(e){const f=fd(e);let n=0;
@@ -569,18 +573,18 @@ function invHtml(p,no,per,c){
   const{k,ko,ak,ako,sisaP,tung,paid,billed,due,status}=c;
   const stx=INV_ST[status];
   const dt=r=>{const d=r.detail||{},f=DET.filter(([x])=>d[x]);
-    return (f.length?f.map(([x,lb])=>lb+' '+valD(d[x])).join(' · ')+(r.persen!=null?`<br><span class="mu">Bagi hasil ${String(r.persen).replace('.',',')}% · Lottery ${LOT}%</span>`:''):'')+(r.catatan?(f.length?'<br>':'')+esc(r.catatan):'')};
+    return (f.length?f.map(([x,lb])=>lb+' '+valD(d[x])).join(' · ')+(r.persen!=null?`<br><span class="mu">Bagi hasil ${String(r.persen).replace('.',',')}% · Lottery ${pf(plr(r))}%</span>`:''):'')+(r.catatan?(f.length?'<br>':'')+esc(r.catatan):'')};
   let h=`<div class="inv"><div class="ih"><div><b style="font-size:18px">${esc(cfg().nama)}</b></div><div class="ir"><b style="font-size:22px">INVOICE</b><br>No: INV/${per.replace('-','')}/${String(no).padStart(4,'0')}<br>Tanggal terbit: ${tgl(invTgl)}</div></div>
   <p style="margin:0 0 6px">Kepada: <b>${esc(p.nama)}</b>${p.kontak?' ('+esc(p.kontak)+')':''}<br>Periode: ${bln(per)}</p>`;
   const kAll=[...ko,...k];
   if(kAll.length)h+=`<h3>Konsor</h3><table>${cg(0,110,150,150,150)}<tr><th>Periode</th><th>Jatuh tempo</th><th class="r">Tagihan</th><th class="r">Terpotong</th><th class="r">Sisa</th></tr>${kAll.map(r=>`<tr><td>${bln(r.periode)}${r.periode<per?'<br><span class="mu">belum lunas</span>':''}</td><td>${tgl(r.jatuhTempo)}</td><td class="r">${rp(r.nominal)}</td><td class="r">${rp(r.bayar)}</td><td class="r"><b>${rp(r.sisa)}</b></td></tr>`).join('')}</table>`;
   const akBlock=r=>{
-    const d=r.detail||{},f=DET.filter(([x])=>d[x]),pr=r.persen!=null?r.persen:0;
+    const d=r.detail||{},f=DET.filter(([x])=>d[x]),pr=r.persen!=null?r.persen:0,pl=plr(r);
     const tt=`<h3>Akuran &nbsp;${rentang(r.dari,r.sampai)}</h3>`;
     const sum='';
     if(!f.length)return tt+`<table>${cg(0,150)}<tr><th>Keterangan</th><th class="r">Nominal</th></tr><tr><td>${esc(r.catatan||'Akuran')}</td><td class="r">${rp(r.nominal)}</td></tr></table>`+sum;
     let tw=0,ts=0;
-    const rows=f.map(([x,lb])=>{const v=d[x],pc=x==='lottery'?LOT:pr,sh=-v*pc/100;tw+=v;ts+=sh;
+    const rows=f.map(([x,lb])=>{const v=d[x],pc=x==='lottery'?pl:pr,sh=-v*pc/100;tw+=v;ts+=sh;
       return `<tr><td>${lb}</td><td class="r">${rpd(v)}</td><td class="r">${String(pc).replace('.',',')}%</td><td class="r">${rpd(sh)}</td></tr>`}).join('');
     return tt+`<table>${cg(0,150,90,150)}<tr><th>Kategori</th><th class="r">Winlose</th><th class="r">Share</th><th class="r">Company</th></tr>${rows}<tr class="tot"><td>Total</td><td class="r">${rpd(tw)}</td><td></td><td class="r">${rp(r.nominal)}</td></tr></table><p class="mu" style="margin:4px 0 0;font-size:12px">Company = Winlose \u00d7 Share, tandanya dibalik. Total dibulatkan ke bawah.</p>`+sum;
   };
@@ -642,7 +646,11 @@ function fmtDec(t){
 }
 const pct=s=>{const v=parseFloat(String(s).replace(',','.'));return isFinite(v)?v:0};
 const persenOf=id=>{const d=S.downlines.find(x=>x.id===id);return d?(+d.persen||0):0};
-const hitung=(d,p)=>{d=d||{};const lot=+d.lottery||0;const v=-((detSum(d)-lot)*p/100+lot*LOT/100);return Math.trunc(Math.round(v*100)/100)||0};
+// persen bagi hasil Lottery per downline; data lama yang belum diisi tetap 10% (LOT)
+const lotOf=id=>{const d=S.downlines.find(x=>x.id===id);return d&&d.persenLot!=null?(+d.persenLot||0):LOT};
+const plr=r=>r&&r.persenLot!=null?(+r.persenLot||0):LOT;
+const pf=x=>String(x).replace('.',',');
+const hitung=(d,p,pl)=>{d=d||{};if(pl==null)pl=LOT;const lot=+d.lottery||0;const v=-((detSum(d)-lot)*p/100+lot*pl/100);return Math.trunc(Math.round(v*100)/100)||0};
 const detailFrom=f=>{const o={};DET.forEach(([k])=>{const v=numD(f['d_'+k]||'');if(v)o[k]=v});return o};
 let akQ='';
 const invNoOf=(r,P)=>'INV/'+akInv(r.tid,r).replace('-','')+'/'+String(P.findIndex(p=>p.id===r.tid)+1).padStart(4,'0');
@@ -658,7 +666,7 @@ const editAct=f=>`<td class="r"><button class="b" onclick="${f}">Simpan</button>
 function startEdit(k,id){editRow=k+id;armed=null;render()}
 function cancelEdit(){editRow=null;render()}
 function rowEditB(b,i){return `<tr><td>${String(i+1).padStart(4,'0')}/KS</td><td><input data-e type="month" id="e-p" value="${esc(b.periode)}"></td><td>${esc(nm(b.did))}</td><td><input type="date" id="e-j" value="${esc(b.jatuhTempo||'')}"></td><td>${nIn(b.nominal)}</td><td></td>${editAct("saveEditB('"+b.id+"')")}</tr>`}
-function rowEditAB(r,i){return `<tr><td>${String(i+1).padStart(4,'0')}/AK</td><td>${esc(akNm(r.tid))}</td><td><input data-e type="date" id="e-d" value="${esc(r.dari)}"> s/d <input type="date" id="e-s" value="${esc(r.sampai)}"></td><td><input id="e-k" value="${esc(r.catatan)}"></td><td>${nIn(r.nominal,!Object.keys(r.detail||{}).length)}</td><td colspan="3"></td>${editAct("saveEditAB('"+r.id+"')")}</tr><tr class="edt"><td></td><td colspan="8" style="white-space:normal"><input type="hidden" id="e-pct" value="${String(r.persen!=null?r.persen:persenOf(r.tid)).replace('.',',')}"><div class="dgrid">${DET.map(([k,l])=>`<label>${l}<input class="rp neg dt" data-g="e" data-k="${k}" id="e-d_${k}" autocomplete="off" placeholder="0" value="${r.detail&&r.detail[k]?valD(r.detail[k]):''}"${r.detail&&r.detail[k]<0?' style="color:var(--bad)"':''}></label>`).join('')}</div><div id="ek-calc" class="mu" style="font-size:13px;margin-top:8px"></div></td></tr>`}
+function rowEditAB(r,i){return `<tr><td>${String(i+1).padStart(4,'0')}/AK</td><td>${esc(akNm(r.tid))}</td><td><input data-e type="date" id="e-d" value="${esc(r.dari)}"> s/d <input type="date" id="e-s" value="${esc(r.sampai)}"></td><td><input id="e-k" value="${esc(r.catatan)}"></td><td>${nIn(r.nominal,!Object.keys(r.detail||{}).length)}</td><td colspan="3"></td>${editAct("saveEditAB('"+r.id+"')")}</tr><tr class="edt"><td></td><td colspan="8" style="white-space:normal"><input type="hidden" id="e-pct" value="${String(r.persen!=null?r.persen:persenOf(r.tid)).replace('.',',')}"><input type="hidden" id="e-pctl" value="${pf(plr(r))}"><div class="dgrid">${DET.map(([k,l])=>`<label>${l}<input class="rp neg dt" data-g="e" data-k="${k}" id="e-d_${k}" autocomplete="off" placeholder="0" value="${r.detail&&r.detail[k]?valD(r.detail[k]):''}"${r.detail&&r.detail[k]<0?' style="color:var(--bad)"':''}></label>`).join('')}</div><div id="ek-calc" class="mu" style="font-size:13px;margin-top:8px"></div></td></tr>`}
 function saveEditB(id){const b=S.bills.find(x=>x.id===id);if(!b)return;
   const n=numS(document.getElementById('e-n').value),p=document.getElementById('e-p').value,j=document.getElementById('e-j').value;
   if(!n){alert('Nominal tidak boleh kosong atau 0.');return}
@@ -669,12 +677,12 @@ function saveEditAB(id){const b=S.ak.bills.find(x=>x.id===id);if(!b)return;
   if(!n){alert('Nominal tidak boleh kosong atau 0.');return}
   if(!d||!s){alert('Tanggal wajib diisi.');return}
   if(s<d){alert('Tanggal "sampai" tidak boleh lebih awal dari "dari".');return}
-  b.nominal=n;b.dari=d;b.sampai=s;b.catatan=k.trim();b.persen=pct(document.getElementById('e-pct').value);b.detail=detailFrom(Object.fromEntries(DET.map(([x])=>['d_'+x,document.getElementById('e-d_'+x).value])));editRow=null;save();render()}
+  b.nominal=n;b.dari=d;b.sampai=s;b.catatan=k.trim();b.persen=pct(document.getElementById('e-pct').value);b.persenLot=pct(document.getElementById('e-pctl').value);b.detail=detailFrom(Object.fromEntries(DET.map(([x])=>['d_'+x,document.getElementById('e-d_'+x).value])));editRow=null;save();render()}
 function addTenant(e){const f=fd(e);S.ak.tenants.push({id:uid(),nama:f.nama.trim(),kontak:f.kontak.trim()});save();render();return false}
 function addAkBill(e){const f=fd(e);if(!f.tid){alert('Tambahkan downline dulu.');return false}
   if(f.sampai<f.dari){alert('Tanggal "sampai" tidak boleh lebih awal dari "dari".');return false}
   const n=numS(f.nominal);if(!n){alert(Object.keys(detailFrom(f)).length&&!persenOf(f.tid)?'Persentase bagi hasil downline ini belum diisi, jadi total Akuran terhitung 0. Isi dulu di tab Downline (tombol Ubah), lalu coba lagi.':'Nominal tidak boleh kosong atau 0.');return false}
-  S.ak.bills.push({id:uid(),tid:f.tid,dari:f.dari,sampai:f.sampai,nominal:n,catatan:f.catatan.trim(),detail:detailFrom(f),persen:persenOf(f.tid)});save();render();return false}
+  S.ak.bills.push({id:uid(),tid:f.tid,dari:f.dari,sampai:f.sampai,nominal:n,catatan:f.catatan.trim(),detail:detailFrom(f),persen:persenOf(f.tid),persenLot:lotOf(f.tid)});save();render();return false}
 function addAkPay(e){const f=fd(e);if(!f.tid){alert('Tambahkan downline dulu.');return false}
   if(!num(f.nominal)){alert('Nominal harus lebih dari 0.');return false}
   S.ak.payments.push({id:uid(),tid:f.tid,tanggal:f.tanggal,nominal:num(f.nominal),catatan:f.catatan.trim()});save();render();return false}
@@ -1061,17 +1069,18 @@ function bkUI(){if(CLOUD){cloudUI();return}const el=document.getElementById('bks
   else if(bkState==='err')el.innerHTML=`<span class="sisa">● Auto backup gagal menulis file</span> ${btn('grantBk','Coba lagi')} ${btn('setupBk','Pilih file baru')}`;
   else{const hr=lb?Math.floor((Date.now()-lb)/864e5):null;
     el.innerHTML=`<span class="${hr!==null&&hr<7?'mu':'sisa'}">● ${lb?'Backup terakhir '+hr+' hari lalu':'Belum pernah backup'}</span> ${btn('setupBk','Aktifkan auto backup')}`}}
-// nominal tagihan Akuran = hasil non-Lottery × persen tenant + Lottery × 10%
+// nominal tagihan Akuran = hasil non-Lottery × persen Non Lottery + Lottery × persen Lottery (per downline)
 function recalc(g){
   const nm=g==='f'?document.querySelector('#view form input.neg[name=nominal]'):document.getElementById('e-n');
   const d={};DET.forEach(([k])=>{const el=document.querySelector('.dt[data-g="'+g+'"][data-k="'+k+'"]');const v=el?numD(el.value):0;if(v)d[k]=v});
   const has=Object.keys(d).length;
   const p=g==='f'?persenOf((document.querySelector('#view form select[name=tid]')||{}).value):pct((document.getElementById('e-pct')||{}).value);
-  const tot=hitung(d,p);
+  const pl=g==='f'?lotOf((document.querySelector('#view form select[name=tid]')||{}).value):pct((document.getElementById('e-pctl')||{}).value);
+  const tot=hitung(d,p,pl);
   if(nm&&nm.dataset.man!=='1'){nm.value=has?valN(tot):'';nm.style.color=tot<0?'var(--bad)':''}
   const el=document.getElementById(g==='f'?'ak-calc':'ek-calc');
   if(el){const lot=+d.lottery||0,lain=detSum(d)-lot;
-    el.innerHTML=has?`Non-Lottery <b>${String(p).replace('.',',')}%</b> \u00b7 nilai <b>Rp ${valD(lain)}</b> &nbsp;|&nbsp; Lottery <b>${LOT}%</b> \u00b7 nilai <b>Rp ${valD(lot)}</b>`+(g==='f'&&!p?' <span class="sisa">(persentase downline belum diisi di tab Downline)</span>':''):''}
+    el.innerHTML=has?`Non-Lottery <b>${String(p).replace('.',',')}%</b> \u00b7 nilai <b>Rp ${valD(lain)}</b> &nbsp;|&nbsp; Lottery <b>${pf(pl)}%</b> \u00b7 nilai <b>Rp ${valD(lot)}</b>`+(g==='f'&&!p?' <span class="sisa">(persentase downline belum diisi di tab Downline)</span>':''):''}
 }
 document.addEventListener('input',e=>{const t=e.target;if(!t.classList)return;
   if(t.classList.contains('dec')){fmtDec(t);const q=t.id.slice(0,3);if(['pf-','ep-','bf-','eb-'].includes(q))calcCur(q)}
@@ -1163,20 +1172,20 @@ function cloudUI(){
   const cs=document.getElementById('cs');
   if(cs)cs.innerHTML=cl.sess?`<span style="color:${M[1]}">●</span> <span>${M[2]}</span>${nw}<button class="b s" onclick="cloudLogout()">Keluar</button>`:'';
   const el=document.getElementById('bkst');
-  if(el)el.innerHTML=`<span class="${M[0]}">● ${M[2]}</span>  ${nw} <button class="b s" onclick="cloudFlush()">Simpan sekarang</button> <button class="b s" onclick="cloudLogout()">Keluar</button>`;
+  if(el)el.innerHTML=`<span class="${M[0]}">● ${M[2]}</span> ${nw} <button class="b s" onclick="cloudFlush()">Simpan sekarang</button> <button class="b s" onclick="cloudLogout()">Keluar</button>`;
   const bn=document.getElementById('bknote');
   if(bn)bn.textContent='Data tersimpan otomatis di database online (aman, hanya bisa dibuka dengan login) dan sama di semua perangkat. Backup JSON tetap disarankan sebagai cadangan tambahan.'}
 function cloudOverlay(h){let o=document.getElementById('lg');if(!o){o=document.createElement('div');o.id='lg';document.body.appendChild(o)}o.innerHTML=h}
 function showLogin(msg){
-  cloudOverlay(`<form class="card" onsubmit="return cloudDoLogin(event)"><h2>Masuk ke Titan Master</h2><p class="mu" style="font-size:13px;margin:0 0 12px">Data tersimpan di database online dan hanya bisa dibuka dengan akun yang diizinkan.</p><label>Email<input type="email" name="email" autocomplete="username" required></label><label style="margin-top:10px">Password<input type="password" name="pw" autocomplete="current-password" required></label><div id="lge" class="sisa" style="font-size:13px;min-height:20px;margin:8px 0">${esc(msg||'')}</div><button class="b" style="width:100%">Masuk</button></form>`);
+  cloudOverlay(`<form class="card" onsubmit="return cloudDoLogin(event)"><h2>Masuk ke Titan Master</h2><p class="mu" style="font-size:13px;margin:0 0 12px">Data tersimpan di database online dan hanya bisa dibuka dengan akun yang diizinkan.</p><label>Username<input type="text" name="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label><label style="margin-top:10px">Password<input type="password" name="pw" autocomplete="current-password" required></label><div id="lge" class="sisa" style="font-size:13px;min-height:20px;margin:8px 0">${esc(msg||'')}</div><button class="b" style="width:100%">Masuk</button></form>`);
   const i=document.querySelector('#lg input[name=email]');if(i)i.focus()}
 async function cloudDoLogin(ev){
   ev.preventDefault();const f=ev.target,b=f.querySelector('button'),er=document.getElementById('lge');
   b.disabled=true;er.textContent='Memeriksa…';
   try{
-    const r=await fetch(sbBase()+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:f.email.value.trim(),password:f.pw.value})});
+    const r=await fetch(sbBase()+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:(u=>u.includes('@')?u:u+'@'+USER_DOMAIN)(f.email.value.trim().toLowerCase()),password:f.pw.value})});
     const j=await r.json().catch(()=>({}));
-    if(!r.ok){er.textContent=(r.status===400||r.status===401)?'Email atau password salah.':(j.msg||j.error_description||'Gagal masuk (kode '+r.status+').');b.disabled=false;return false}
+    if(!r.ok){er.textContent=(r.status===400||r.status===401)?'Username atau password salah.':(j.msg||j.error_description||'Gagal masuk (kode '+r.status+').');b.disabled=false;return false}
     sbSetSess(j);
     if(await cloudStart())cloudBegin();
   }catch(e){
