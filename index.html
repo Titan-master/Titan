@@ -192,6 +192,7 @@ form.akf{display:block}
 .dgrid.akd{grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:8px}
 .dgrid.akd input{font-size:12.5px;padding:7px 5px;letter-spacing:-.1px}
 .dgrid.akd label{font-size:12px}
+.tbe td{padding:6px 8px;vertical-align:top}.tbe input,.tbe select{width:100%;min-width:0;padding:7px 8px;font-size:13.5px}.tbe label{font-size:12px}
 </style>
 </head>
 <body>
@@ -861,9 +862,11 @@ function tbFields(){
   const fee=document.getElementById('tb-fee-check')?.checked;
   show('tb-fee-fields',transfer&&fee);tbCurrency();
 }
+let tbE=null;
+function tbAll(){return [...S.biaya.map(b=>({id:b.id,t:'expense',date:b.tanggal,rek:b.rek,account:b.akun,amount:b.nominal,note:b.catatan,raw:b})),...S.mutasi.map(m=>({id:m.id,t:m.jenis==='transfer'?'transfer':m.jenis==='masuk'?'income':'otherout',date:m.tanggal,rek:m.rek,rek2:m.rek2,account:m.akun,amount:m.nominal,note:m.catatan,raw:m}))].sort((a,b)=>b.date.localeCompare(a.date));}
 function vTransaksiBank(){
  const RA=S.rek.filter(r=>r.aktif!==false),ro=RA.map(r=>`<option value="${r.id}">${esc(rekLbl(r))}</option>`).join('');
- const all=[...S.biaya.map(b=>({id:b.id,t:'expense',date:b.tanggal,rek:b.rek,account:b.akun,amount:b.nominal,note:b.catatan,raw:b})),...S.mutasi.map(m=>({id:m.id,t:m.jenis==='transfer'?'transfer':m.jenis==='masuk'?'income':'otherout',date:m.tanggal,rek:m.rek,rek2:m.rek2,account:m.akun,amount:m.nominal,note:m.catatan,raw:m}))].sort((a,b)=>b.date.localeCompare(a.date));
+ const all=tbAll();
  let h=`<div class="card"><h2>Input transaksi bank</h2><form id="tb-form" onsubmit="return addTransaksiBank(event)">
  <label>Tanggal<input type="date" name="tanggal" required value="${today()}"></label>
  <label>Jenis transaksi<select id="tb-type" name="jenis" onchange="tbFields()"><option value="expense">Pengeluaran / Biaya</option><option value="income">Penerimaan / Uang masuk</option><option value="transfer">Transfer antar rekening</option><option value="otherout">Pengeluaran lainnya</option></select></label>
@@ -879,9 +882,39 @@ function vTransaksiBank(){
  <div class="row"><button class="b">Simpan transaksi</button><span class="mu" style="font-size:13px">Biaya admin bersifat opsional dan diisi manual.</span></div></form>
  <p class="mu" style="font-size:13px;margin:8px 0 0">Semua transaksi yang memengaruhi rekening dicatat dari sini. Sistem akan membuat jurnal otomatis sesuai jenis transaksi. Jurnal Manual tetap digunakan untuk penyesuaian yang tidak melibatkan rekening.</p></div>`;
  h+=`<div class="card"><h2>Riwayat transaksi bank</h2><div class="sc"><table><tr><th>Tanggal</th><th>Jenis</th><th>Rekening</th><th>Kategori / Tujuan</th><th>Keterangan</th><th class="r">Nominal</th><th></th></tr>`;
- h+=all.map(x=>{const label={expense:'Pengeluaran',income:'Penerimaan',transfer:'Transfer',otherout:'Pengeluaran lainnya'}[x.t];const dest=x.t==='transfer'?rekNm(x.rek2):coaNm(x.account);return `<tr><td>${tgl(x.date)}</td><td>${label}</td><td>${esc(rekNm(x.rek))}</td><td>${esc(dest)}</td><td style="white-space:normal">${esc(x.note||'')}</td><td class="r">${rp(x.amount)}</td><td class="r">${delBtn(x.t==='expense'?'by':'m',x.id)}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">Belum ada transaksi.</td></tr>';
+ h+=all.map(x=>{if(tbE&&tbE.id===x.id)return tbRowEdit();const label={expense:'Pengeluaran',income:'Penerimaan',transfer:'Transfer',otherout:'Pengeluaran lainnya'}[x.t];const dest=x.t==='transfer'?rekNm(x.rek2):coaNm(x.account);return `<tr><td>${tgl(x.date)}</td><td>${label}</td><td>${esc(rekNm(x.rek))}</td><td>${esc(dest)}</td><td style="white-space:normal">${esc(x.note||'')}</td><td class="r">${rp(x.amount)}</td><td class="r" style="white-space:nowrap"><button class="d" style="color:var(--ac)" onclick="tbEditStart('${x.id}')">Ubah</button> ${delBtn(x.t==='expense'?'by':'m',x.id)}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">Belum ada transaksi.</td></tr>';
  return h+'</table></div><p class="mu" style="font-size:13px">Riwayat ini menggabungkan data Biaya, Penerimaan Lain, Mutasi, dan Pindah Saldo yang sudah ada.</p></div>';
 }
+function tbEditStart(id){const x=tbAll().find(y=>y.id===id);if(!x)return;const raw=x.raw,
+  fee=x.t==='transfer'?S.biaya.find(b=>b.tbGroup&&b.tbGroup===raw.tbGroup&&b.id!==raw.id&&String(b.catatan||'').startsWith('Biaya admin transfer')):null;
+  tbE={id,t:x.t,date:x.date,rek:x.rek,rek2:x.rek2||'',kat:x.t==='transfer'?'':coaNm(x.account),nominal:fmt(x.amount),usdt:raw.usdt?valD(raw.usdt):'',kurs:raw.kurs?valD(raw.kurs):(cfg().kurs?valD(cfg().kurs):''),catatan:x.note||'',feeOn:!!fee,fee:fee?fmt(fee.nominal):'',feeRek:fee&&fee.rek!==raw.rek?fee.rek:''};
+  armed=null;render();const e=document.getElementById('te-date');if(e)e.focus()}
+function tbSnap(){const g=(i,k)=>{const e=document.getElementById(i);if(e)tbE[k]=e.value};
+  const d=document.getElementById('te-date');if(d&&d.value)tbE.date=d.value;
+  g('te-t','t');g('te-rek','rek');g('te-rek2','rek2');g('te-kat','kat');g('te-nom','nominal');g('te-usdt','usdt');g('te-kurs','kurs');g('te-note','catatan');g('te-fee','fee');g('te-feerek','feeRek');
+  const c=document.getElementById('te-feeon');if(c)tbE.feeOn=c.checked}
+function tbRe(){tbSnap();const id=(document.activeElement||{}).id;render();if(id){const e=document.getElementById(id);if(e)e.focus()}}
+function tbSaveRow(){const g=i=>{const e=document.getElementById(i);return e?e.value:''};
+  const f={tanggal:g('te-date'),jenis:g('te-t'),rek:g('te-rek'),rek2:g('te-rek2'),kategori:g('te-kat'),nominal:g('te-nom'),usdt:g('te-usdt'),kurs:g('te-kurs'),catatan:g('te-note'),fee:g('te-fee'),feeRek:g('te-feerek')};
+  if(!f.tanggal){alert('Isi tanggal (hh/bb/tttt).');return}
+  tbCommit(f,!!(document.getElementById('te-feeon')||{}).checked,tbE.id)}
+function tbRowEdit(){const E=tbE,isT=E.t==='transfer',keep=[E.rek,E.rek2,E.feeRek].filter(Boolean),RA2=S.rek.filter(r=>r.aktif!==false||keep.includes(r.id)),
+  roS=sel=>RA2.map(r=>`<option value="${r.id}" ${r.id===sel?'selected':''}>${esc(rekLbl(r))}</option>`).join(''),
+  r1=S.rek.find(r=>r.id===E.rek),r2=S.rek.find(r=>r.id===E.rek2),u1=!!(r1&&r1.mata==='USDT'),u2=!!(r2&&r2.mata==='USDT'),
+  usd=u1||(isT&&u2),kurs=!isT&&u1,idr=!(isT&&u1&&u2),
+  jo=[['expense','Pengeluaran'],['income','Penerimaan'],['transfer','Transfer'],['otherout','Pengeluaran lainnya']].map(([k,l])=>`<option value="${k}" ${E.t===k?'selected':''}>${l}</option>`).join('');
+  let h=`<tr class="tbe" style="background:var(--tint)"><td><input id="te-date" type="date" value="${E.date}"></td><td><select id="te-t" onchange="tbRe()">${jo}</select></td>
+  <td><select id="te-rek" onchange="tbRe()"><option value="">— Pilih rekening —</option>${roS(E.rek)}</select></td>
+  <td>${isT?`<select id="te-rek2" onchange="tbRe()"><option value="">— Rekening tujuan —</option>${roS(E.rek2)}</select>`:`<input id="te-kat" list="te-dl" autocomplete="off" placeholder="Pilih atau ketik kategori" value="${esc(E.kat)}"><datalist id="te-dl">${mfOpts(E.t==='income'?'masuk':'keluar')}</datalist>`}</td>
+  <td><input id="te-note" value="${esc(E.catatan)}"></td>
+  <td class="r">${idr?`<input class="rp" id="te-nom" inputmode="numeric" autocomplete="off" style="text-align:right" value="${esc(E.nominal)}">`:''}</td>
+  <td class="r" style="white-space:nowrap"><button class="b" style="padding:6px 12px" onclick="tbSaveRow()">Simpan</button> <button class="d" onclick="tbE=null;render()">Batal</button></td></tr>`;
+  if(usd||isT)h+=`<tr class="tbe" style="background:var(--tint)"><td></td><td colspan="6" style="white-space:normal"><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+  ${usd?`<label>Jumlah USDT<input class="dec" id="te-usdt" autocomplete="off" value="${esc(E.usdt)}" style="width:150px"></label>`:''}
+  ${kurs?`<label>Kurs (Rp per USDT)<input class="dec" id="te-kurs" autocomplete="off" value="${esc(E.kurs)}" style="width:150px"></label>`:''}
+  ${isT?`<label style="flex-direction:row;align-items:center;gap:6px;color:var(--tx)"><input type="checkbox" id="te-feeon" style="width:auto" ${E.feeOn?'checked':''} onchange="tbRe()"> Ada biaya admin transfer</label>`+(E.feeOn?`<label>Nominal biaya admin (Rp)<input class="rp" id="te-fee" inputmode="numeric" autocomplete="off" style="width:150px" value="${esc(E.fee)}"></label><label>Dipotong dari<select id="te-feerek"><option value="" ${E.feeRek?'':'selected'}>Sama dengan rekening sumber</option>${roS(E.feeRek)}</select></label>`:''):''}
+  </div></td></tr>`;
+  return h}
 function tbCurrency(){
  const f=document.getElementById('tb-form');if(!f)return;const t=f.jenis.value,r=S.rek.find(x=>x.id===f.rek.value),r2=S.rek.find(x=>x.id===f.rek2.value),u=!!(r&&r.mata==='USDT')||!!(r2&&r2.mata==='USDT');
  const transfer=t==='transfer',bothUsd=!!(r&&r.mata==='USDT'&&r2&&r2.mata==='USDT'),needIdr=!(transfer&&bothUsd),needK=!transfer&&r&&r.mata==='USDT';
@@ -889,20 +922,23 @@ function tbCurrency(){
  document.getElementById('tb-usdt').style.display=u?'':'none';document.getElementById('tb-kurs').style.display=needK?'':'none';
  document.getElementById('tb-nominal').required=needIdr;document.getElementById('tb-usdtv').required=u;document.getElementById('tb-kursv').required=!!needK;
 }
-function addTransaksiBank(e){
- const f=fd(e),t=f.jenis,r=S.rek.find(x=>x.id===f.rek);if(!r){alert('Pilih rekening sumber.');return false}
+function addTransaksiBank(e){const f=fd(e);tbCommit(f,!!(document.getElementById('tb-fee-check')||{}).checked,null);return false}
+function tbCommit(f,feeOn,editId){
+ const t=f.jenis,r=S.rek.find(x=>x.id===f.rek);if(!r){alert('Pilih rekening sumber.');return false}
  const transfer=t==='transfer',income=t==='income';let r2=null,akun='';
  if(transfer){r2=S.rek.find(x=>x.id===f.rek2);if(!r2||r2.id===r.id){alert('Pilih rekening tujuan yang berbeda.');return false}}
  else{akun=akunFrom(f.kategori,income?'pendapatan':'beban',false);if(!akun){alert('Isi kategori transaksi.');return false}}
  let nominal=num(f.nominal),ex={};const usesUsd=r.mata==='USDT'||(r2&&r2.mata==='USDT');
  if(usesUsd){const u=numD(f.usdt),k=numD(f.kurs);if(!(u>0)){alert('Isi jumlah USDT.');return false}if(!transfer&&!(k>0)){alert('Isi kurs USDT.');return false}if(!nominal)nominal=Math.round(u*(k||+cfg().kurs||0));ex={usdt:u,kurs:k||undefined}}
  if(!(nominal>0)){alert('Nominal harus lebih dari 0.');return false}
- const id=uid(),note=f.catatan.trim();
+ const old=editId?(S.biaya.find(x=>x.id===editId)||S.mutasi.find(x=>x.id===editId)):null;
+ if(old){if(old.jenis==='transfer'&&old.tbGroup)S.biaya=S.biaya.filter(x=>!(x.tbGroup===old.tbGroup&&x.id!==old.id&&String(x.catatan||'').startsWith('Biaya admin transfer')));S.biaya=S.biaya.filter(x=>x.id!==old.id);S.mutasi=S.mutasi.filter(x=>x.id!==old.id)}
+ const id=old?old.id:uid(),note=String(f.catatan||'').trim();
  if(transfer){S.mutasi.push({id,tbGroup:id,tanggal:f.tanggal,jenis:'transfer',rek:r.id,rek2:r2.id,nominal,...ex,catatan:note});
-   const fee=num(f.fee);if(document.getElementById('tb-fee-check').checked&&fee>0){const feeRek=f.feeRek||r.id,feeAkun=akunFrom('Biaya Admin Bank','beban',true);S.biaya.push({id:uid(),tbGroup:id,tanggal:f.tanggal,akun:feeAkun,rek:feeRek,nominal:fee,catatan:'Biaya admin transfer'+(note?' - '+note:'')})}
+   const fee=num(f.fee);if(feeOn&&fee>0){const feeRek=f.feeRek||r.id,feeAkun=akunFrom('Biaya Admin Bank','beban',true);S.biaya.push({id:uid(),tbGroup:id,tanggal:f.tanggal,akun:feeAkun,rek:feeRek,nominal:fee,catatan:'Biaya admin transfer'+(note?' - '+note:'')})}
  }else if(t==='expense'){S.biaya.push({id,tbGroup:id,tanggal:f.tanggal,akun,rek:r.id,nominal,...ex,catatan:note})}
  else{S.mutasi.push({id,tbGroup:id,tanggal:f.tanggal,jenis:income?'masuk':'keluar',rek:r.id,akun,nominal,...ex,catatan:note})}
- save();render();return false;
+ tbE=null;save();render();return true;
 }
 
 function vMutasi(mode){
