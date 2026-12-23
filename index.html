@@ -387,10 +387,10 @@ const amtTxt=(r,v)=>r.mata==='USDT'?'USDT '+valD(v):'Rp '+fmt(Math.round(v));
 function saldoCard(){
   if(!S.rek.length)return `<div class="card mu" style="font-size:13px">Belum ada rekening. Tambahkan bank atau wallet di tab Rekening untuk melihat saldo di sini.</div>`;
   const k=+cfg().kurs||0,R=S.rek.filter(r=>r.aktif!==false);let tot=0;
-  const dd=dbR(),it=R.map(r=>{const s=saldoAt(r,dd.s),fl=rekFlow(r,dd.d,dd.s),idr=r.mata==='USDT'?s*k:s;tot+=idr;
-    return `<div class="stat"><small>${esc((r.bank?r.bank+' - ':'')+r.nama)} \u00b7 ${r.mata}</small><b>${saldoTxt(r,s)}</b>${r.mata==='USDT'?`<small>${k?'\u2248 Rp '+fmt(Math.round(idr)):'isi kurs di tab Rekening'}</small>`:''}${fl.i||fl.o?`<small>Masuk ${amtTxt(r,fl.i)} \u00b7 Keluar ${amtTxt(r,fl.o)}</small>`:''}</div>`}).join('');
+  const dd=dbR(),it=R.map(r=>{const s=saldoAt(r,dd.s),idr=r.mata==='USDT'?s*k:s;tot+=idr;
+    return `<div class="stat"><small>${esc((r.bank?r.bank+' - ':'')+r.nama)} \u00b7 ${r.mata}</small><b>${saldoTxt(r,s)}</b></div>`}).join('');
   const un=S.payments.filter(x=>!x.rek&&!x.ek);
-  return `<div class="card"><h2>Saldo rekening <span class="mu" style="font-size:13px;font-weight:400">per ${tglP(dd.s)}</span></h2>${dbBar()}<div class="grid">${it}<div class="stat"><small>Total (setara rupiah)</small><b>${rp(tot)}</b></div></div>${un.length?`<p class="mu" style="font-size:13px;margin:8px 0 0">${un.length} pembayaran (${rp(un.reduce((a,x)=>a+x.nominal,0))}) belum ditentukan rekeningnya, jadi belum masuk ke saldo. Atur lewat tombol Edit di buku besar (tab Pembayaran).</p>`:''}</div>`;
+  return `<div class="card"><h2>Saldo rekening <span class="mu" style="font-size:13px;font-weight:400">per ${tglP(dd.s)}</span></h2>${dbBar()}<div class="grid">${it}</div>${un.length?`<p class="mu" style="font-size:13px;margin:8px 0 0">${un.length} pembayaran (${rp(un.reduce((a,x)=>a+x.nominal,0))}) belum ditentukan rekeningnya, jadi belum masuk ke saldo. Atur lewat tombol Edit di buku besar (tab Pembayaran).</p>`:''}</div>`;
 }
 function vRekening(){
   const e=S.rek.find(x=>x.id===rekEdit)||{},k=+cfg().kurs||0;
@@ -500,7 +500,7 @@ function addBiaya(e){const f=fd(e);f.akun=akunFrom(f.akunTxt,'beban',true);if(!f
   const r=S.rek.find(x=>x.id===f.rek);let nominal,ex={};
   if(r&&r.mata==='USDT'){const u=numD(f.usdt),k=numD(f.kurs);if(!(u>0)||!(k>0)){alert('Isi jumlah USDT dan kurs (lebih dari 0).');return false}nominal=Math.round(u*k);ex={usdt:u,kurs:k}}
   else{nominal=num(f.nominal);if(!nominal){alert('Nominal harus lebih dari 0.');return false}}
-  S.biaya.push({id:uid(),tanggal:f.tanggal,akun:f.akun,rek:f.rek||'',nominal,...ex,catatan:f.catatan.trim()});
+  S.biaya.push({id:uid(),ts:Date.now(),tanggal:f.tanggal,akun:f.akun,rek:f.rek||'',nominal,...ex,catatan:f.catatan.trim()});
   if(biayaBln&&biayaBln!==f.tanggal.slice(0,7))biayaBln=f.tanggal.slice(0,7);
   save();render();return false}
 function biayaEditRow(b,i){const r=S.rek.find(q=>q.id===b.rek),u=!!(r&&r.mata==='USDT');
@@ -689,7 +689,7 @@ function addAkPay(e){const f=fd(e);if(!f.tid){alert('Tambahkan downline dulu.');
   S.ak.payments.push({id:uid(),tid:f.tid,tanggal:f.tanggal,nominal:num(f.nominal),catatan:f.catatan.trim()});save();render();return false}
 
 // kelompok menu mengikuti alur akuntansi: dashboard, pendapatan & piutang, pengeluaran, kas & bank, master data
-const GROUPS=[['Dashboard',[['ringkasan','Ringkasan']]],['Pendapatan',[['tagihan','Konsor'],['akuran','Akuran'],['invoice','Invoice'],['bayar','Pembayaran Downline']]],['Transaksi',[['transaksiBank','Transaksi Bank'],['jurnal','Jurnal Manual'],['jumum','History Jurnal']]],['Laporan',[['lr','Laba Rugi'],['nr','Neraca'],['ak','Arus Kas'],['bb','Buku Besar']]],['Master Data',[['downline','Downline'],['coa','Akun (COA)']]],['Kas & Bank',[['rekening','Rekening']]]];
+const GROUPS=[['Dashboard',[['ringkasan','Ringkasan']]],['Pendapatan',[['tagihan','Konsor'],['akuran','Akuran'],['invoice','Invoice']]],['Transaksi',[['transaksiBank','Transaksi Bank'],['bayar','Pembayaran Downline'],['jurnal','Jurnal Manual'],['jumum','History Jurnal']]],['Laporan',[['lr','Laba Rugi'],['nr','Neraca'],['ak','Arus Kas'],['bb','Buku Besar']]],['Master Data',[['downline','Downline'],['coa','Akun (COA)']]],['Kas & Bank',[['rekening','Rekening']]]];
 const lastTab={};
 let _vd=null;
 const dtShow=iso=>{if(!iso)return '';const p=iso.split('-');return p[2]+'/'+p[1]+'/'+p[0]};
@@ -863,7 +863,7 @@ function tbFields(){
   show('tb-fee-fields',transfer&&fee);tbCurrency();
 }
 let tbE=null;
-function tbAll(){return [...S.biaya.map(b=>({id:b.id,t:'expense',date:b.tanggal,rek:b.rek,account:b.akun,amount:b.nominal,note:b.catatan,raw:b})),...S.mutasi.map(m=>({id:m.id,t:m.jenis==='transfer'?'transfer':m.jenis==='masuk'?'income':'otherout',date:m.tanggal,rek:m.rek,rek2:m.rek2,account:m.akun,amount:m.nominal,note:m.catatan,raw:m}))].sort((a,b)=>b.date.localeCompare(a.date));}
+function tbAll(){return [...S.biaya.map((b,i)=>({id:b.id,t:'expense',date:b.tanggal,rek:b.rek,account:b.akun,amount:b.nominal,note:b.catatan,raw:b,_ts:b.ts||0,_k:0,_i:i})),...S.mutasi.map((m,i)=>({id:m.id,t:m.jenis==='transfer'?'transfer':m.jenis==='masuk'?'income':'otherout',date:m.tanggal,rek:m.rek,rek2:m.rek2,account:m.akun,amount:m.nominal,note:m.catatan,raw:m,_ts:m.ts||0,_k:1,_i:i}))].sort((a,b)=>b.date.localeCompare(a.date)||(b._ts-a._ts)||(a._k-b._k)||(b._i-a._i));}
 function vTransaksiBank(){
  const RA=S.rek.filter(r=>r.aktif!==false),ro=RA.map(r=>`<option value="${r.id}">${esc(rekLbl(r))}</option>`).join('');
  const all=tbAll();
@@ -937,11 +937,11 @@ function tbCommit(f,feeOn,editId){
  if(!(nominal>0)){alert('Nominal harus lebih dari 0.');return false}
  const old=editId?(S.biaya.find(x=>x.id===editId)||S.mutasi.find(x=>x.id===editId)):null;
  if(old){if(old.jenis==='transfer'&&old.tbGroup)S.biaya=S.biaya.filter(x=>!(x.tbGroup===old.tbGroup&&x.id!==old.id&&String(x.catatan||'').startsWith('Biaya admin transfer')));S.biaya=S.biaya.filter(x=>x.id!==old.id);S.mutasi=S.mutasi.filter(x=>x.id!==old.id)}
- const id=old?old.id:uid(),note=String(f.catatan||'').trim();
- if(transfer){S.mutasi.push({id,tbGroup:id,tanggal:f.tanggal,jenis:'transfer',rek:r.id,rek2:r2.id,nominal,...ex,catatan:note});
-   const fee=num(f.fee);if(feeOn&&fee>0){const feeRek=f.feeRek||r.id,feeAkun=akunFrom('Biaya Admin Bank','beban',true);S.biaya.push({id:uid(),tbGroup:id,tanggal:f.tanggal,akun:feeAkun,rek:feeRek,nominal:fee,catatan:'Biaya admin transfer'+(note?' - '+note:'')})}
- }else if(t==='expense'){S.biaya.push({id,tbGroup:id,tanggal:f.tanggal,akun,rek:r.id,nominal,...ex,catatan:note})}
- else{S.mutasi.push({id,tbGroup:id,tanggal:f.tanggal,jenis:income?'masuk':'keluar',rek:r.id,akun,nominal,...ex,catatan:note})}
+ const id=old?old.id:uid(),note=String(f.catatan||'').trim(),ts=old?(old.ts||0):Date.now();
+ if(transfer){S.mutasi.push({id,ts,tbGroup:id,tanggal:f.tanggal,jenis:'transfer',rek:r.id,rek2:r2.id,nominal,...ex,catatan:note});
+   const fee=num(f.fee);if(feeOn&&fee>0){const feeRek=f.feeRek||r.id,feeAkun=akunFrom('Biaya Admin Bank','beban',true);S.biaya.push({id:uid(),ts,tbGroup:id,tanggal:f.tanggal,akun:feeAkun,rek:feeRek,nominal:fee,catatan:'Biaya admin transfer'+(note?' - '+note:'')})}
+ }else if(t==='expense'){S.biaya.push({id,ts,tbGroup:id,tanggal:f.tanggal,akun,rek:r.id,nominal,...ex,catatan:note})}
+ else{S.mutasi.push({id,ts,tbGroup:id,tanggal:f.tanggal,jenis:income?'masuk':'keluar',rek:r.id,akun,nominal,...ex,catatan:note})}
  tbE=null;save();render();return true;
 }
 
@@ -977,7 +977,7 @@ function addMut(e){const f=fd(e),t=f.jenis==='transfer',r=S.rek.find(x=>x.id===f
   if(us){u=numD(f.usdt);k=numD(f.kurs);if(!(u>0)){alert('Isi jumlah USDT.');return false}
     if(!t&&!(k>0)){alert('Isi kurs.');return false}
     if(!nominal)nominal=Math.round(u*(k||+cfg().kurs||0))}
-  S.mutasi.push({id:uid(),tanggal:f.tanggal,jenis:f.jenis,rek:r.id,rek2:t?r2.id:'',akun,nominal,...(us?{usdt:u,kurs:k||undefined}:{}),catatan:f.catatan.trim()});
+  S.mutasi.push({id:uid(),ts:Date.now(),tanggal:f.tanggal,jenis:f.jenis,rek:r.id,rek2:t?r2.id:'',akun,nominal,...(us?{usdt:u,kurs:k||undefined}:{}),catatan:f.catatan.trim()});
   save();render();return false}
 
 /* ===== Jurnal manual & Jurnal umum ===== */
